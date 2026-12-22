@@ -4,11 +4,6 @@
 
 [Full Changelog](https://github.com/OpenVoiceOS/wyoming-ovos-stt/compare/0.2.1a2...0.2.1a3)
 
-**Merged pull requests:**
-
-- docs: add NLnet/NGI0 attribution [\#4](https://github.com/OpenVoiceOS/wyoming-ovos-stt/pull/4) ([JarbasAl](https://github.com/JarbasAl))
-- Configure Renovate [\#2](https://github.com/OpenVoiceOS/wyoming-ovos-stt/pull/2) ([renovate[bot]](https://github.com/apps/renovate))
-
 ## [0.2.1a2](https://github.com/OpenVoiceOS/wyoming-ovos-stt/tree/0.2.1a2) (2026-09-18)
 
 [Full Changelog](https://github.com/OpenVoiceOS/wyoming-ovos-stt/compare/0.2.1a1...0.2.1a2)
