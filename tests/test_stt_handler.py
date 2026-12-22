@@ -3,6 +3,7 @@
 Tests the Wyoming event dispatching logic with mocked STT plugin.
 """
 
+import asyncio
 from asyncio import StreamReader, StreamWriter
 from unittest.mock import MagicMock
 
@@ -42,7 +43,7 @@ def handler():
         ],
     )
 
-    return STTAPIEventHandler(wyoming_info, fake_stt, reader=reader, writer=writer)
+    return STTAPIEventHandler(wyoming_info, fake_stt, asyncio.Lock(), reader=reader, writer=writer)
 
 
 @pytest.mark.asyncio
@@ -103,7 +104,7 @@ async def test_error_on_failure():
     wyoming_info = Info(asr=[
         AsrProgram(name="test", attribution=attr, description="test", installed=True, version="1.0", models=[])
     ])
-    h = STTAPIEventHandler(wyoming_info, failing_stt, reader=reader, writer=writer)
+    h = STTAPIEventHandler(wyoming_info, failing_stt, asyncio.Lock(), reader=reader, writer=writer)
 
     chunk = AudioChunk(rate=16000, width=2, channels=1, audio=b"\x00\x00" * 160)
     await h.handle_event(chunk.event())

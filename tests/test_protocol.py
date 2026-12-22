@@ -5,6 +5,7 @@ OVOS STT plugins are non-streaming, so the handler emits a single
 ``TranscriptStart`` / ``TranscriptChunk`` / ``TranscriptStop`` envelope.
 """
 
+import asyncio
 from asyncio import StreamReader, StreamWriter
 from unittest.mock import MagicMock
 
@@ -30,7 +31,7 @@ def _handler(return_value="test transcript"):
         AsrProgram(name="test", attribution=attr, description="test",
                    installed=True, version="1.0", models=[])
     ])
-    h = STTAPIEventHandler(wyoming_info, fake_stt, reader=reader, writer=writer)
+    h = STTAPIEventHandler(wyoming_info, fake_stt, asyncio.Lock(), reader=reader, writer=writer)
     captured = []
 
     async def capture(event):

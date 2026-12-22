@@ -1,0 +1,92 @@
+"""The server process, with OPM plugins, driven by the ``wyoming`` client.
+
+The events are the ones of the speech-to-text entity of Home Assistant.
+"""
+
+import asyncio
+import json
+import subprocess
+import sys
+
+from wyoming.asr import Transcribe
+from wyoming.audio import AudioChunk, AudioStart, AudioStop
+from wyoming.client import AsyncTcpClient
+from wyoming.info import Describe, Info
+
+SECOND = b"\x01\x00" * 16000
+
+
+async def transcribe(port, language=None, audio=SECOND):
+    async with AsyncTcpClient("127.0.0.1", port, read_timeout=20) as client:
+        await client.write_event(Transcribe(language=language).event())
+        await client.write_event(AudioStart(rate=16000, width=2, channels=1).event())
+        for start in range(0, len(audio), 2048):
+            await client.write_event(AudioChunk(
+                rate=16000, width=2, channels=1, audio=audio[start:start + 2048]).event())
+        await client.write_event(AudioStop().event())
+        event = await client.read_event()
+        return event.type, event.data
+
+
+async def test_requested_language_reaches_the_plugin(start_server):
+    port = start_server("--plugin-name", "fake-stt", config={"lang": "en-US"})
+    kind, data = await transcribe(port, "pt-PT")
+    assert (kind, data["language"]) == ("transcript", "pt-PT")
+    assert data["text"] == "lang=pt-PT seconds=1.0 concurrent=1"
+
+
+async def test_no_or_auto_language_leaves_the_choice_to_the_plugin(start_server):
+    port = start_server("--plugin-name", "fake-stt", config={"lang": "en-US"})
+    for language in (None, "auto"):
+        kind, data = await transcribe(port, language)
+        assert kind == "transcript"
+        assert data == {"text": "lang=None seconds=1.0 concurrent=1"}
+
+
+async def test_plugin_without_a_result_gives_an_empty_transcript(start_server):
+    config = {"lang": "en-US", "stt": {"fake-stt": {"returns_none": True}}}
+    port = start_server("--plugin-name", "fake-stt", config=config)
+    assert await transcribe(port) == ("transcript", {"text": ""})
+
+
+async def test_plugin_error_reaches_the_client(start_server):
+    config = {"lang": "en-US", "stt": {"fake-stt": {"fails": True}}}
+    port = start_server("--plugin-name", "fake-stt", config=config)
+    assert await transcribe(port) == (
+        "error", {"text": "the plugin failed", "code": "ConnectionRefusedError"})
+
+
+async def test_no_audio_gives_an_empty_transcript(start_server):
+    port = start_server("--plugin-name", "fake-stt", config={"lang": "en-US"})
+    assert await transcribe(port, audio=b"") == ("transcript", {"text": ""})
+
+
+async def test_plugin_never_runs_twice_at_once(start_server):
+    port = start_server("--plugin-name", "fake-stt", config={"lang": "en-US"})
+    results = await asyncio.gather(*(transcribe(port) for _ in range(4)))
+    assert [data["text"] for _, data in results] == ["lang=None seconds=1.0 concurrent=1"] * 4
+
+
+async def test_streaming_plugin_gets_the_audio(start_server):
+    port = start_server("--plugin-name", "fake-streaming-stt", config={"lang": "en-US"})
+    _, data = await transcribe(port, "pt-PT")
+    assert data["text"] == "lang=pt-PT seconds=1.0"
+
+
+async def test_info_offers_the_languages_of_the_plugin(start_server):
+    port = start_server("--plugin-name", "fake-stt", config={"lang": "en-US"})
+    async with AsyncTcpClient("127.0.0.1", port, read_timeout=20) as client:
+        await client.write_event(Describe().event())
+        info = Info.from_event(await client.read_event())
+    assert info.asr[0].models[0].languages == ["en-US", "pt-PT"]
+
+
+def test_stdio_carries_only_events(server_env):
+    result = subprocess.run(
+        [sys.executable, "-m", "wyoming_ovos_stt", "--uri", "stdio://", "--plugin-name", "fake-stt"],
+        input=b'{"type": "describe"}\n', capture_output=True, timeout=60,
+        env=server_env({"lang": "en-US"}),
+    )
+    header, _, data = result.stdout.partition(b"\n")
+    assert json.loads(header)["type"] == "info"
+    assert json.loads(data)["asr"][0]["name"] == "fake-stt"

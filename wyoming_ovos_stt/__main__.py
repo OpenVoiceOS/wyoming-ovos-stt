@@ -2,8 +2,10 @@
 import argparse
 import asyncio
 import logging
+import os
 import signal
-from functools import partial
+import sys
+from typing import TextIO
 
 from ovos_config import Configuration
 from ovos_plugin_manager.stt import OVOSSTTFactory
@@ -14,6 +16,16 @@ from wyoming_ovos_stt.handler import STTAPIEventHandler
 from wyoming_ovos_stt.version import __version__
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _reserve_stdout() -> TextIO:
+    """Return stdout, and point file descriptor 1 at stderr.
+
+    The OVOS logger and some plugins print to stdout, where ``stdio://`` sends its events.
+    """
+    events = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)
+    return events
 
 
 async def main() -> None:
@@ -43,12 +55,15 @@ async def main() -> None:
     )
     _LOGGER.debug(args)
 
+    stdout = sys.stdout
+    events = _reserve_stdout() if args.uri.startswith("stdio:") else stdout
+
     cfg = Configuration().get("stt", {}).get(args.plugin_name, {})
     lang = cfg.get("lang") or Configuration().get("lang")
     stt = OVOSSTTFactory.create(
         {"module": args.plugin_name, args.plugin_name: cfg}
     )
-    languages = list(stt.available_languages or [lang])
+    languages = sorted(stt.available_languages or [lang])
 
     wyoming_info = Info(
         asr=[
@@ -86,8 +101,16 @@ async def main() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, lambda: asyncio.ensure_future(server.stop()))
 
+    stt_lock = asyncio.Lock()
+
+    def make_handler(reader, writer) -> STTAPIEventHandler:
+        sys.stdout = stdout
+        return STTAPIEventHandler(wyoming_info, stt, stt_lock, reader, writer)
+
+    # wyoming opens sys.stdout for stdio:// before it makes the handler
+    sys.stdout = events
     try:
-        await server.run(partial(STTAPIEventHandler, wyoming_info, stt))
+        await server.run(make_handler)
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
 
