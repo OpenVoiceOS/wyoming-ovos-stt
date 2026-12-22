@@ -36,9 +36,20 @@ class FakeSTT(STT):
 
 
 class FakeStreamThread(StreamThread):
+    """Half a second of audio fails in the thread, a quarter fails in finalize()."""
+
+    seconds = 0
+
     def handle_audio_stream(self, audio, language):
-        size = sum(len(chunk) for chunk in audio)
-        self.text = f"lang={language} seconds={size / 32000}"
+        self.seconds = sum(len(chunk) for chunk in audio) / 32000
+        if self.seconds == 0.5:
+            raise ConnectionRefusedError("the stream failed")
+        self.text = f"lang={language} seconds={self.seconds}"
+
+    def finalize(self):
+        if self.seconds == 0.25:
+            raise ValueError("finalize failed")
+        return str(self.text)  # as in the Vosk plugin
 
 
 class FakeStreamingSTT(StreamingSTT):

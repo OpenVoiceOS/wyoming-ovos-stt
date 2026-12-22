@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import threading
 
 from ovos_plugin_manager.templates.stt import STT, StreamingSTT
 from ovos_plugin_manager.utils.audio import AudioData
@@ -20,16 +21,37 @@ def _transcribe(stt: STT, audio: AudioData, language: str | None) -> str:
     """Run the plugin; blocking."""
     if isinstance(stt, StreamingSTT):
         # execute() of a streaming plugin ignores its arguments
-        stt.stream_start(language)
-        for start in range(0, len(audio.frame_data), _STREAM_CHUNK_BYTES):
-            stt.stream_data(audio.frame_data[start:start + _STREAM_CHUNK_BYTES])
-        # stream_stop() of OPM 2.x reads the result before the thread ends
-        stt.stream_data(None)
-        stt.stream.join()
-        text = stt.stream_stop()
+        text = _transcribe_stream(stt, audio.frame_data, language)
     else:
         text = stt.execute(audio, language)
     return text or ""
+
+
+def _transcribe_stream(stt: StreamingSTT, pcm: bytes, language: str | None) -> str | None:
+    """Run a streaming plugin; raises what its thread raised."""
+    errors = []
+    excepthook = threading.excepthook
+
+    def keep_error(args) -> None:
+        if args.thread is stt.stream:
+            errors.append(args.exc_value)
+        excepthook(args)
+
+    threading.excepthook = keep_error
+    try:
+        stt.stream_start(language)
+        for start in range(0, len(pcm), _STREAM_CHUNK_BYTES):
+            stt.stream_data(pcm[start:start + _STREAM_CHUNK_BYTES])
+        # stream_stop() of OPM 2.x reads the result before the thread ends
+        stt.stream_data(None)
+        stt.stream.join()
+        if errors:
+            raise errors[0]
+        return stt.stream_stop()
+    finally:
+        threading.excepthook = excepthook
+        # stream_start() finalizes a stream that is still here, and fails again
+        stt.stream = None
 
 
 class STTAPIEventHandler(AsyncEventHandler):

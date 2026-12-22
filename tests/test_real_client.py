@@ -73,6 +73,17 @@ async def test_streaming_plugin_gets_the_audio(start_server):
     assert data["text"] == "lang=pt-PT seconds=1.0"
 
 
+async def test_streaming_plugin_error_reaches_the_client(start_server):
+    port = start_server("--plugin-name", "fake-streaming-stt", config={"lang": "en-US"})
+    assert await transcribe(port, audio=SECOND[:16000]) == (
+        "error", {"text": "the stream failed", "code": "ConnectionRefusedError"})
+    assert await transcribe(port, audio=SECOND[:8000]) == (
+        "error", {"text": "finalize failed", "code": "ValueError"})
+    # the next request has a stream of its own
+    kind, data = await transcribe(port, "pt-PT")
+    assert (kind, data["text"]) == ("transcript", "lang=pt-PT seconds=1.0")
+
+
 async def test_info_offers_the_languages_of_the_plugin(start_server):
     port = start_server("--plugin-name", "fake-stt", config={"lang": "en-US"})
     async with AsyncTcpClient("127.0.0.1", port, read_timeout=20) as client:
