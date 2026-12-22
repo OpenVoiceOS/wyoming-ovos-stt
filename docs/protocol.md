@@ -34,7 +34,9 @@ contradict the advertised non-streaming flag and offers no benefit.
 ## Threading
 
 `STT.execute()` is blocking, so it is run via `asyncio.to_thread()`; the event
-loop stays responsive while a slow plugin transcribes.
+loop stays responsive while a slow plugin transcribes. All clients share the
+plugin, and it serves one request at a time. The bridge has no timeout: a plugin
+that never returns holds the requests of all clients until a restart.
 
 ## Errors
 

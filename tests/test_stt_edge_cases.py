@@ -1,5 +1,6 @@
 """Edge-case tests for STT handler (audio formats, errors, non-ASCII)."""
 
+import asyncio
 from asyncio import StreamReader, StreamWriter
 from unittest.mock import MagicMock
 
@@ -28,7 +29,7 @@ def _handler(stt=None):
         AsrProgram(name="test", attribution=attr, description="test",
                    installed=True, version="1.0", models=[])
     ])
-    return STTAPIEventHandler(wyoming_info, stt, reader=reader, writer=writer)
+    return STTAPIEventHandler(wyoming_info, stt, asyncio.Lock(), reader=reader, writer=writer)
 
 
 @pytest.mark.asyncio

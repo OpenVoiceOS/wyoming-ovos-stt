@@ -1,18 +1,57 @@
 import asyncio
 import logging
+import threading
 
-from speech_recognition import AudioData
+from ovos_plugin_manager.templates.stt import STT, StreamingSTT
+from ovos_plugin_manager.utils.audio import AudioData
 from wyoming.asr import Transcribe, Transcript
 from wyoming.audio import AudioChunk, AudioChunkConverter, AudioStop
 from wyoming.error import Error
 from wyoming.event import Event
 from wyoming.info import Describe, Info
 from wyoming.server import AsyncEventHandler
-from ovos_plugin_manager.templates.stt import STT
-
-from wyoming_ovos_stt.version import __version__
 
 _LOGGER = logging.getLogger(__name__)
+
+# the chunk size of the OVOS microphone plugins
+_STREAM_CHUNK_BYTES = 4096
+
+
+def _transcribe(stt: STT, audio: AudioData, language: str | None) -> str:
+    """Run the plugin; blocking."""
+    if isinstance(stt, StreamingSTT):
+        # execute() of a streaming plugin ignores its arguments
+        text = _transcribe_stream(stt, audio.frame_data, language)
+    else:
+        text = stt.execute(audio, language)
+    return text or ""
+
+
+def _transcribe_stream(stt: StreamingSTT, pcm: bytes, language: str | None) -> str | None:
+    """Run a streaming plugin; raises what its thread raised."""
+    errors = []
+    excepthook = threading.excepthook
+
+    def keep_error(args) -> None:
+        if args.thread is stt.stream:
+            errors.append(args.exc_value)
+        excepthook(args)
+
+    threading.excepthook = keep_error
+    try:
+        stt.stream_start(language)
+        for start in range(0, len(pcm), _STREAM_CHUNK_BYTES):
+            stt.stream_data(pcm[start:start + _STREAM_CHUNK_BYTES])
+        # stream_stop() of OPM 2.x reads the result before the thread ends
+        stt.stream_data(None)
+        stt.stream.join()
+        if errors:
+            raise errors[0]
+        return stt.stream_stop()
+    finally:
+        threading.excepthook = excepthook
+        # stream_start() finalizes a stream that is still here, and fails again
+        stt.stream = None
 
 
 class STTAPIEventHandler(AsyncEventHandler):
@@ -23,19 +62,22 @@ class STTAPIEventHandler(AsyncEventHandler):
     reference; OVOS STT plugins are non-streaming, so no partial
     ``TranscriptChunk`` envelope is emitted).
 
-    The blocking ``stt.execute()`` call is offloaded to a thread to avoid
-    stalling the event loop.
+    The blocking plugin call runs in a thread. All connections share the
+    plugin and its lock: OVOS STT plugins keep state in the instance, and Vosk
+    aborts the process when two threads use one recognizer.
     """
 
     def __init__(
             self,
             wyoming_info: Info,
             stt: STT,
+            stt_lock: asyncio.Lock,
             *args,
             **kwargs,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.stt = stt
+        self.stt_lock = stt_lock
         self.wyoming_info_event = wyoming_info.event()
         self.audio = bytes()
         self.audio_converter = AudioChunkConverter(
@@ -59,13 +101,15 @@ class STTAPIEventHandler(AsyncEventHandler):
     # ------------------------------------------------------------------
 
     async def handle_stt(self, audio: bytes) -> str:
+        if not audio:
+            return ""
         audio_data = AudioData(
             audio,
             sample_rate=self.audio_converter.rate,
             sample_width=self.audio_converter.width,
         )
-        text = await asyncio.to_thread(self.stt.execute, audio_data)
-        return text
+        async with self.stt_lock:
+            return await asyncio.to_thread(_transcribe, self.stt, audio_data, self._language)
 
     async def handle_audio_end(self, text: str) -> None:
         await self.write_event(
@@ -95,7 +139,8 @@ class STTAPIEventHandler(AsyncEventHandler):
 
             if Transcribe.is_type(event.type):
                 transcribe = Transcribe.from_event(event)
-                self._language = transcribe.language
+                # "auto" is a request for no particular language, not a language
+                self._language = None if transcribe.language == "auto" else transcribe.language
                 _LOGGER.debug("Transcribe event (lang=%s)", self._language)
                 return True
 
