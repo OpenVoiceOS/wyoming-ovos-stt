@@ -96,7 +96,7 @@ async def main() -> None:
     )
 
     server = AsyncServer.from_uri(args.uri)
-    _LOGGER.info("Ready")
+    _LOGGER.info("Starting on %s", args.uri)
 
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -114,6 +114,8 @@ async def main() -> None:
         await server.run(make_handler)
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
+    except OSError as error:
+        sys.exit(f"Cannot listen on {args.uri}: {error.strerror}")
 
 
 def run() -> None:

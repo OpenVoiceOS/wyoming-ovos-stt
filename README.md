@@ -29,8 +29,8 @@ the computer that runs the server.
    pip install --pre "wyoming-ovos-stt>=0.2.1a4" "ovos-stt-plugin-fasterwhisper>=0.4.1a1"
    ```
 
-2. Set the model in `~/.config/mycroft/mycroft.conf`. Without it, the plugin downloads
-   `large-v3-turbo`, about 1.6 GB.
+2. Set the model in `~/.config/mycroft/mycroft.conf`. Make the folder if it is missing. Without
+   this setting, the plugin downloads `large-v3-turbo`, about 1.6 GB.
 
    ```json
    {
@@ -40,17 +40,23 @@ the computer that runs the server.
    }
    ```
 
-3. Start the server, and keep it running:
+3. Start the server:
 
    ```bash
    wyoming-ovos-stt --uri tcp://0.0.0.0:7891 --plugin-name ovos-stt-plugin-fasterwhisper
    ```
 
+   The server stops when you close the terminal. The first start downloads the model.
+   Add the server to Home Assistant when the log shows `Starting on tcp://0.0.0.0:7891`.
+   [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker) runs the servers as
+   services that start again by themselves.
+
 4. In Home Assistant, open **Settings > Devices & services > Add integration > Wyoming
    Protocol**. In **Host**, give the address of the computer that runs the server. In **Port**,
    give `7891`.
 
-5. Open **Settings > Voice assistants**, select **Add assistant**, and set:
+5. Open **Settings > Voice assistants**, select **Add assistant**, and set the part below.
+   Use one assistant for the three servers of a voice pipeline.
 
    **Speech-to-text**: `ovos-stt-plugin-fasterwhisper`
 
