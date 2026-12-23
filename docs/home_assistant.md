@@ -47,8 +47,8 @@ Press **Create**. The other parts of the pipeline are in the same dialog.
 | What you see | Cause | What to do |
 | :--- | :--- | :--- |
 | Home Assistant cannot connect | the server does not listen on an address that Home Assistant reaches | use `tcp://0.0.0.0:7891` and check the firewall |
-| the server stops with `Cannot listen on tcp://0.0.0.0:7891` | another program uses the port | stop that program, or use another port here and in Home Assistant |
-| the assistant stops answering, or answers without sound | the server stopped | start the server again. Home Assistant connects to it at the next request |
+| the server stops with `Cannot listen on tcp://0.0.0.0:7891` | the text after the address says it: another program uses the port, or the address is not one of this computer | stop that program or use another port here and in Home Assistant, or use `0.0.0.0` as the address |
+| the assistant does not understand speech any more | the server stopped | start the server again. Home Assistant connects to it at the next request |
 | the server stops with `The STT plugin <name> is not installed` | the plugin is not installed for the server | run `pip install` in the environment of the server |
 | the server starts slowly the first time, and Home Assistant cannot connect | the plugin downloads its model | wait for the line `Starting on`, or set a smaller `model` |
 
