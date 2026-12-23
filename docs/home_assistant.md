@@ -47,7 +47,7 @@ Press **Create**. The other parts of the pipeline are in the same dialog.
 | What you see | Cause | What to do |
 | :--- | :--- | :--- |
 | Home Assistant cannot connect | the server does not listen on an address that Home Assistant reaches | use `tcp://0.0.0.0:7891` and check the firewall |
-| the server stops with `'NoneType' object is not callable` | the plugin is not installed for the server | run `pip install` in the environment of the server |
+| the server stops with `The STT plugin <name> is not installed` | the plugin is not installed for the server | run `pip install` in the environment of the server |
 | the first transcription takes long | the plugin downloads its model | set a smaller `model`, or wait for the download |
 
 ---
