@@ -18,7 +18,7 @@ clients.
 
 ## Home Assistant
 
-These steps add a speech-to-text server to an Assist voice pipeline. You need Python 3.10 or later on
+These steps add a speech-to-text server to an Assist voice pipeline. You need Python 3.11 or later on
 the computer that runs the server.
 
 1. Install the server and a plugin:
