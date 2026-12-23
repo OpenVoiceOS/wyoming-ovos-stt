@@ -1,39 +1,94 @@
 # Wyoming OVOS STT Bridge
+<!-- agent-hint
+covers: what the server does and how to use it with Home Assistant
+source: wyoming_ovos_stt/__main__.py, pyproject.toml
+generated: no
+verify: test $(grep -c -- '--plugin-name ovos-stt-plugin-fasterwhisper' README.md) -ge 1 && grep -v '^verify:' README.md | grep -q 'wyoming-ovos-stt --uri tcp://0.0.0.0:7891 --plugin-name ovos-stt-plugin-fasterwhisper' && grep -q '^wyoming-ovos-stt = ' pyproject.toml && for f in $(grep -o '(docs/[a-z_]*\.md)' README.md | tr -d '()'); do test -f $f || exit 1; done
+see: docs/index.md
+-->
 
-expose OVOS STT plugins via wyoming for usage with the voice pee
+[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](pyproject.toml)
+[![Wyoming](https://img.shields.io/badge/wyoming-1.9+-blueviolet.svg)](https://github.com/OHF-voice/wyoming)
+[![OVOS](https://img.shields.io/badge/OVOS-plugin--manager-ff69b4.svg)](https://github.com/OpenVoiceOS/ovos-plugin-manager)
 
-## Usage
+Use any [OpenVoiceOS](https://openvoiceos.org) speech-to-text plugin as a
+[Wyoming](https://github.com/OHF-voice/wyoming) server, for Home Assistant and other Wyoming
+clients.
 
-```bash
-$ wyoming-ovos-stt --help
-usage: wyoming-ovos-stt [-h] --plugin-name PLUGIN_NAME --uri URI [--debug] [--log-format LOG_FORMAT] [--version]
+## Home Assistant
 
-options:
-  -h, --help            show this help message and exit
-  --plugin-name PLUGIN_NAME
-                        OVOS STT plugin to load, corresponds to what you would put under "module" in mycroft.conf
-  --uri URI             unix:// or tcp://
-  --debug               Log DEBUG messages
-  --log-format LOG_FORMAT
-                        Format for log messages
-  --version             Print version and exit
+These steps add a speech-to-text server to an Assist voice pipeline. You need Python 3.11 or later on
+the computer that runs the server.
 
-```
+1. Install the server and a plugin:
 
-e.g.  to use the ovos public servers
+   ```bash
+   python3 -m venv ~/wyoming-ovos-stt
+   . ~/wyoming-ovos-stt/bin/activate
+   pip install --pre "wyoming-ovos-stt>=0.2.1a4" "ovos-stt-plugin-fasterwhisper>=0.4.1a1"
+   ```
 
-> wyoming-ovos-stt --uri tcp://0.0.0.0:7891 --debug --plugin-name ovos-stt-plugin-server 
+2. Set the model in `~/.config/mycroft/mycroft.conf`. Make the folder if it is missing. Without
+   this setting, the plugin downloads `large-v3-turbo`, about 1.6 GB.
 
-plugin config is read from mycroft.conf 
+   ```json
+   {
+     "stt": {
+       "ovos-stt-plugin-fasterwhisper": {"model": "base"}
+     }
+   }
+   ```
 
-![image](https://github.com/user-attachments/assets/01396553-5662-49e8-a5be-58df6f758b64)
+3. Start the server:
 
----
+   ```bash
+   wyoming-ovos-stt --uri tcp://0.0.0.0:7891 --plugin-name ovos-stt-plugin-fasterwhisper
+   ```
+
+   The server stops when you close the terminal. The first start downloads the model.
+   Add the server to Home Assistant when the log shows `Starting on tcp://0.0.0.0:7891`.
+   [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker) runs the servers as
+   services that start again by themselves.
+
+4. In Home Assistant, open **Settings > Devices & services > Add integration > Wyoming
+   Protocol**. In **Host**, give the address of the computer that runs the server. In **Port**,
+   give `7891`.
+
+5. Open **Settings > Voice assistants**, select **Add assistant**, and set the part below.
+   Use one assistant for the three servers of a voice pipeline.
+
+   **Speech-to-text**: `ovos-stt-plugin-fasterwhisper`
+
+A voice pipeline needs speech-to-text and text-to-speech, and a wake word for hands-free use:
+
+| Part | Server | Plugin | Port |
+| :--- | :--- | :--- | :--- |
+| text-to-speech | [wyoming-ovos-tts](https://github.com/OpenVoiceOS/wyoming-ovos-tts#home-assistant) | `ovos-tts-plugin-espeakng` | 7892 |
+| wake word | [wyoming-ovos-wakeword](https://github.com/OpenVoiceOS/wyoming-ovos-wakeword#home-assistant) | `ovos-ww-plugin-precise-onnx` | 7893 |
+
+Tested with Home Assistant 2026.12.3: it accepts the three servers, and recordings of "hey mycroft"
+and "what time is it" go through wake word, speech-to-text and text-to-speech with these three
+plugins. A microphone and a speaker are not tested.
+
+[Home Assistant](docs/home_assistant.md) has the details and what to do when a step fails.
+
+## Documentation
+
+| Page | What you get there |
+| :--- | :--- |
+| [Configuration](docs/configuration.md) | the command line, the plugin settings and the plugins |
+| [Home Assistant](docs/home_assistant.md) | the integration, the assistant and troubleshooting |
+| [Wyoming protocol](docs/protocol.md) | the events of a transcription |
+
+## Related projects
+
+- [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker): compose services that run these servers in containers.
+- [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager): loads the OVOS plugins.
 
 ## Credits
 
-Developed by [TigreGótico](https://tigregotico.pt) for
-[OpenVoiceOS](https://openvoiceos.org).
+Developed by [TigreGótico](https://tigregotico.pt) for [OpenVoiceOS](https://openvoiceos.org).
 
 [![NGI0 Commons Fund](./ngi.png)](https://nlnet.nl/project/OpenVoiceOS)
 
