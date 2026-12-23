@@ -1,35 +1,54 @@
 # Home Assistant integration
+<!-- agent-hint
+covers: how to add the server to Home Assistant, use it in an assistant, and what to do when it fails
+source: wyoming_ovos_stt/__main__.py
+generated: no
+verify: grep -v '^verify:' docs/home_assistant.md | grep -q 'wyoming-ovos-stt --uri tcp://0.0.0.0:7891 --plugin-name ovos-stt-plugin-fasterwhisper' && grep -q '"--uri"' wyoming_ovos_stt/__main__.py
+see: protocol.md
+-->
 
-The bridge speaks the Wyoming protocol, so Home Assistant talks to it through the
+Home Assistant talks to the server through its
 [Wyoming integration](https://www.home-assistant.io/integrations/wyoming/).
 
 ## Add the service
 
-1. Run the bridge on a TCP URI reachable from Home Assistant:
+1. Start the server on a TCP address that Home Assistant can reach, see the
+   [README](../README.md#home-assistant) for the installation:
 
    ```bash
-   wyoming-ovos-stt --uri tcp://0.0.0.0:7891 \
-                    --plugin-name ovos-stt-plugin-server
+   wyoming-ovos-stt --uri tcp://0.0.0.0:7891 --plugin-name ovos-stt-plugin-fasterwhisper
    ```
 
-2. In Home Assistant: **Settings → Devices & Services → Add Integration →
-   Wyoming Protocol**, and enter the bridge host and port (`7891` above).
+2. In Home Assistant, open **Settings > Devices & services > Add integration > Wyoming
+   Protocol**, and give the host and the port (`7891`). A Home Assistant container that uses
+   the network of its host reaches a server on the same computer at `127.0.0.1`.
 
-3. The new entry exposes a speech-to-text engine. Select it in your
-   [Assist pipeline](https://www.home-assistant.io/voice_control/) under
-   **Speech-to-text**.
+The server does not announce itself, so add it by host and port.
 
-There is no zeroconf announcement for STT — add it by host/port. (The wake-word
-bridge does support zeroconf discovery.)
+## Use it in an assistant
+
+Open **Settings > Voice assistants** and select **Add assistant**. Set the **Conversation
+agent**, for example *Home Assistant*, and the **Language**. Then set:
+
+- **Speech-to-text**: `ovos-stt-plugin-fasterwhisper`
+
+Press **Create**. The other parts of the pipeline are in the same dialog.
 
 ## Notes
 
-- Each transcription uses one connection: the bridge sends the `Transcript` and
-  closes, matching the `wyoming-faster-whisper` reference. Home Assistant
-  reconnects per utterance automatically.
-- Audio is converted to 16 kHz / 16-bit / mono internally, so HA's microphone
-  format does not need to match the plugin.
-- Run one bridge process per STT plugin/port if you want to offer several engines.
+- The server answers each connection with one transcript, then closes it.
+- It converts the audio to 16 kHz, 16-bit mono.
+- Run one process for each plugin and port.
+- `ovos-stt-plugin-server` sends the audio to an OVOS STT server, a public one unless you set
+  `url` in its settings.
+
+## Troubleshooting
+
+| What you see | Cause | What to do |
+| :--- | :--- | :--- |
+| Home Assistant cannot connect | the server does not listen on an address that Home Assistant reaches | use `tcp://0.0.0.0:7891` and check the firewall |
+| the server stops with `unknown plugin` | the plugin is not installed for the server | run `pip install` in the environment of the server |
+| the first transcription takes long | the plugin downloads its model | set a smaller `model`, or wait for the download |
 
 ---
 [← Configuration](configuration.md) · [Home](index.md) · [Wyoming protocol →](protocol.md)
