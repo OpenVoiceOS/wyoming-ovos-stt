@@ -101,3 +101,15 @@ def test_stdio_carries_only_events(server_env):
     header, _, data = result.stdout.partition(b"\n")
     assert json.loads(header)["type"] == "info"
     assert json.loads(data)["asr"][0]["name"] == "fake-stt"
+
+
+def test_a_missing_plugin_stops_the_start_with_its_name(server_env):
+    result = subprocess.run(
+        [sys.executable, "-m", "wyoming_ovos_stt", "--uri", "tcp://127.0.0.1:1",
+         "--plugin-name", "no-such-plugin"],
+        capture_output=True, text=True, timeout=60, env=server_env({"lang": "en-US"}),
+    )
+    assert result.returncode == 1
+    assert result.stderr.splitlines()[-1].startswith(
+        "The STT plugin no-such-plugin is not installed. Installed: ")
+    assert "fake-stt" in result.stderr.splitlines()[-1]
