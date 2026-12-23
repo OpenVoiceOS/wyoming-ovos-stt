@@ -56,12 +56,14 @@ request, and no language when the client sends none.
 Any plugin that implements `STT` from `ovos_plugin_manager.templates.stt`. For
 example:
 
-| Plugin | Plugin |
-| :--- | :--- |
-| `ovos-stt-plugin-fasterwhisper` | `ovos-stt-plugin-server` |
-| `ovos-stt-plugin-whisper` | `ovos-stt-plugin-vosk` |
-| `ovos-stt-plugin-whispercpp` | `ovos-stt-plugin-chromium` |
-| `ovos-stt-plugin-pocketsphinx` | `ovos-stt-plugin-azure` |
+- `ovos-stt-plugin-fasterwhisper`
+- `ovos-stt-plugin-server`
+- `ovos-stt-plugin-whisper`
+- `ovos-stt-plugin-vosk`
+- `ovos-stt-plugin-whispercpp`
+- `ovos-stt-plugin-chromium`
+- `ovos-stt-plugin-pocketsphinx`
+- `ovos-stt-plugin-azure`
 
 Install the plugin in the same environment as the server. It is not a dependency of the server.
 
