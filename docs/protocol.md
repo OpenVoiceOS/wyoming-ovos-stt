@@ -1,4 +1,11 @@
 # Wyoming protocol
+<!-- agent-hint
+covers: the Wyoming events that the server reads and sends
+source: wyoming_ovos_stt/handler.py
+generated: no
+verify: grep -v '^verify:' docs/protocol.md | grep -q 'Transcript' && grep -q 'Transcript' wyoming_ovos_stt/handler.py
+see: index.md
+-->
 
 ## Event flow
 
@@ -18,23 +25,18 @@ The connection is closed after each transcription (single-use handler, like
 `wyoming-faster-whisper`). Audio is converted to 16 kHz / 16-bit / mono PCM
 automatically, so any input format works.
 
-## A single Transcript, not a streaming envelope
+## A single Transcript
 
-OVOS STT plugins are **non-streaming**: `STT.execute()` returns the full text
-once, with no partial hypotheses. The bridge therefore:
-
-- advertises `supports_transcript_streaming=False` in the `Info` response, and
-- sends one `Transcript(text, language)` — **not** a
-  `TranscriptStart` / `TranscriptChunk` / `TranscriptStop` envelope.
-
-This matches the upstream `wyoming-faster-whisper` server. A degenerate envelope
-(a `TranscriptStart`/`TranscriptStop` pair with no `TranscriptChunk`) would
-contradict the advertised non-streaming flag and offers no benefit.
+The server sends one `Transcript(text, language)` after `AudioStop`, and no partial text. The
+`Info` response has `supports_transcript_streaming=False`. A streaming OVOS plugin gets the audio
+in blocks after `AudioStop`, and the server sends its final text.
 
 ## Threading
 
-`STT.execute()` is blocking, so it is run via `asyncio.to_thread()`; the event
-loop stays responsive while a slow plugin transcribes. All clients share the
+`STT.execute()` is blocking, so it is run via `asyncio.to_thread()`. The event
+loop stays responsive while a slow plugin transcribes.
+
+All clients share the
 plugin, and it serves one request at a time. The bridge has no timeout: a plugin
 that never returns holds the requests of all clients until a restart.
 

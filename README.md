@@ -1,163 +1,84 @@
 # Wyoming OVOS STT Bridge
+<!-- agent-hint
+covers: what the server does and how to use it with Home Assistant
+source: wyoming_ovos_stt/__main__.py, pyproject.toml
+generated: no
+verify: test $(grep -c -- '--plugin-name ovos-stt-plugin-fasterwhisper' README.md) -ge 1 && grep -v '^verify:' README.md | grep -q 'wyoming-ovos-stt --uri tcp://0.0.0.0:7891 --plugin-name ovos-stt-plugin-fasterwhisper' && grep -q '^wyoming-ovos-stt = ' pyproject.toml && for f in $(grep -o '(docs/[a-z_]*\.md)' README.md | tr -d '()'); do test -f $f || exit 1; done
+see: docs/index.md
+-->
 
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](pyproject.toml)
 [![Wyoming](https://img.shields.io/badge/wyoming-1.9+-blueviolet.svg)](https://github.com/OHF-voice/wyoming)
 [![OVOS](https://img.shields.io/badge/OVOS-plugin--manager-ff69b4.svg)](https://github.com/OpenVoiceOS/ovos-plugin-manager)
 
-Expose any [OpenVoiceOS](https://openvoiceos.org) STT plugin as a [Wyoming protocol](https://github.com/OHF-voice/wyoming) ASR server for use with Home Assistant, Rhasspy, and other Wyoming-compatible voice pipelines.
+Use any [OpenVoiceOS](https://openvoiceos.org) speech-to-text plugin as a
+[Wyoming](https://github.com/OHF-voice/wyoming) server, for Home Assistant and other Wyoming
+clients.
 
-```
-                         ┌──────────────────────────────────────┐
-  Wyoming client         │         wyoming-ovos-stt              │
-  (Home Assistant,       │                                      │
-   Rhasspy, etc.)        │  ┌────────────────────────────────┐  │
-                         │  │   STTAPIEventHandler           │  │
-  Transcribe ───────────►│  │                                │  │
-  AudioChunk* ──────────►│  │  AudioChunkConverter           │  │
-                         │  │  (→ 16kHz/16-bit/mono)         │  │
-  AudioStop  ───────────►│  │  asyncio.to_thread() ──────────►│  OVOSSTTFactory
-                         │  │  STT.execute(AudioData)        │  └──> STT plugin
-  Transcript ◄───────────│  │                                │
-  Describe ─────────────►│  │  Info(asr=[AsrProgram(...)])    │
-  Info ◄─────────────────│  │                                │
-                         │  └────────────────────────────────┘  │
-                         └──────────────────────────────────────┘
-```
+## Home Assistant
 
-## Features
+These steps add a speech-to-text server to an Assist voice pipeline. You need Python 3.11 or later on
+the computer that runs the server.
 
-- **Single `Transcript` response**: OVOS STT plugins are non-streaming, so the bridge returns the full text in one `Transcript` (matching the `wyoming-faster-whisper` reference).
-- **Automatic audio conversion**: `AudioChunkConverter` converts all incoming audio to 16 kHz / 16-bit / mono PCM.
-- **Thread-safe**: `asyncio.to_thread()` offloads the blocking `stt.execute()` call so the event loop stays responsive.
-- **Language propagation**: The bridge reads `language` from the `Transcribe` event and sets it on the `Transcript`.
-- **Error reporting**: The bridge sends failures back as Wyoming `Error` events.
-- **Signal handling**: The bridge shuts down gracefully on SIGINT/SIGTERM.
+1. Install the server and a plugin:
 
-## Installation
+   ```bash
+   python3 -m venv ~/wyoming-ovos-stt
+   . ~/wyoming-ovos-stt/bin/activate
+   pip install --pre "wyoming-ovos-stt>=0.2.1a4" "ovos-stt-plugin-fasterwhisper>=0.4.1a1"
+   ```
 
-### From PyPI
+2. Set the model in `~/.config/mycroft/mycroft.conf`. Without it, the plugin downloads
+   `large-v3-turbo`, about 1.6 GB.
 
-```bash
-pip install wyoming-ovos-stt
-```
+   ```json
+   {
+     "stt": {
+       "ovos-stt-plugin-fasterwhisper": {"model": "base"}
+     }
+   }
+   ```
 
-You also need to install the OVOS STT plugin you intend to bridge, e.g.:
+3. Start the server, and keep it running:
 
-```bash
-pip install ovos-stt-plugin-server
-pip install ovos-stt-plugin-whisper
-pip install ovos-stt-plugin-vosk
-```
+   ```bash
+   wyoming-ovos-stt --uri tcp://0.0.0.0:7891 --plugin-name ovos-stt-plugin-fasterwhisper
+   ```
 
-### From source
+4. In Home Assistant, open **Settings > Devices & services > Add integration > Wyoming
+   Protocol**. In **Host**, give the address of the computer that runs the server. In **Port**,
+   give `7891`.
 
-```bash
-git clone https://github.com/OpenVoiceOS/wyoming-ovos-stt.git
-cd wyoming-ovos-stt
-pip install -e .
-```
+5. Open **Settings > Voice assistants**, select **Add assistant**, and set:
 
-## Configuration
+   **Speech-to-text**: `ovos-stt-plugin-fasterwhisper`
 
-Plugin configuration is read from `mycroft.conf` under `stt.<plugin-name>`:
+A voice pipeline needs speech-to-text and text-to-speech, and a wake word for hands-free use:
 
-```json
-{
-  "lang": "en-US",
-  "stt": {
-    "ovos-stt-plugin-server": {
-      "url": "https://stt.openvoiceos.com/stt"
-    },
-    "ovos-stt-plugin-whisper": {
-      "model": "base",
-      "language": "en"
-    },
-    "ovos-stt-plugin-vosk": {
-      "model": "vosk-model-small-en-us-0.15"
-    }
-  }
-}
-```
+| Part | Server | Plugin | Port |
+| :--- | :--- | :--- | :--- |
+| text-to-speech | [wyoming-ovos-tts](https://github.com/OpenVoiceOS/wyoming-ovos-tts#home-assistant) | `ovos-tts-plugin-espeakng` | 7892 |
+| wake word | [wyoming-ovos-wakeword](https://github.com/OpenVoiceOS/wyoming-ovos-wakeword#home-assistant) | `ovos-ww-plugin-precise-onnx` | 7893 |
 
-The language is taken from `stt.<plugin-name>.lang` if set, otherwise from `lang` at the root level.
+Tested with Home Assistant 2026.12.3: it accepts the three servers, and recordings of "hey mycroft"
+and "what time is it" go through wake word, speech-to-text and text-to-speech with these three
+plugins. A microphone and a speaker are not tested.
 
-## Usage
-
-```bash
-# TCP server using public OVOS STT servers
-wyoming-ovos-stt --uri tcp://0.0.0.0:7891 \
-                 --plugin-name ovos-stt-plugin-server \
-                 --debug
-
-# Local Whisper STT
-wyoming-ovos-stt --uri tcp://0.0.0.0:7891 \
-                 --plugin-name ovos-stt-plugin-whisper
-
-# Unix socket
-wyoming-ovos-stt --uri unix:///run/wyoming-stt.sock \
-                 --plugin-name ovos-stt-plugin-vosk
-```
-
-## CLI Reference
-
-| Argument | Required | Default | Description |
-|---|---|---|---|
-| `--plugin-name` | Yes | none | OVOS STT plugin module name (e.g. `ovos-stt-plugin-server`) |
-| `--uri` | Yes | none | `tcp://HOST:PORT` or `unix:///path` |
-| `--debug` | No | `False` | Enable DEBUG-level logging |
-| `--log-format` | No | `%(levelname)s:%(name)s:%(message)s` | Python log format string |
-| `--version` | No | none | Print version and exit |
-
-> **Note:** `--uri` is required (unlike the TTS and wake-word bridges which default to `stdio://`) because the STT bridge is designed for persistent TCP connections.
-
-## Wyoming Protocol
-
-### Transcription flow
-
-```
-Client → Describe
-Server → Info(asr=[AsrProgram(name="ovos-stt-plugin-server", ...)])
-
-Client → Transcribe(language="en-US")
-Client → AudioStart(rate=16000, width=2, channels=1)
-       → AudioChunk (PCM bytes)
-       → AudioChunk ...
-       → AudioStop
-Server → Transcript(text="hello world", language="en-US")
-```
-
-The connection closes after each transcription (single-use handler pattern, matching the upstream `wyoming-faster-whisper` reference). Audio must be 16 kHz / 16-bit / mono PCM. The bridge converts it automatically.
-
-## Supported Plugin Types
-
-Any OVOS STT plugin implementing `STT` from `ovos_plugin_manager.templates.stt`:
-
-- `ovos-stt-plugin-server`: proxy to remote STT servers
-- `ovos-stt-plugin-whisper`: OpenAI Whisper (local)
-- `ovos-stt-plugin-vosk`: Vosk offline speech recognition
-- `ovos-stt-plugin-chromium`: Chrome/Chromium's Web Speech API
-- `ovos-stt-plugin-pocketsphinx`: CMU PocketSphinx
-- `ovos-stt-plugin-whispercpp`: Whisper.cpp binding
-- `ovos-stt-plugin-fasterwhisper`: CTranslate2-accelerated Whisper
-- `ovos-stt-plugin-google`: Google Cloud Speech-to-Text
-- `ovos-stt-plugin-azure`: Microsoft Azure Speech
-- `ovos-stt-plugin-amazon`: Amazon Transcribe
+[Home Assistant](docs/home_assistant.md) has the details and what to do when a step fails.
 
 ## Documentation
 
-Detailed docs live in [`docs/`](docs/index.md):
-
-- [Configuration](docs/configuration.md)
-- [Home Assistant](docs/home_assistant.md)
-- [Wyoming protocol](docs/protocol.md)
+| Page | What you get there |
+| :--- | :--- |
+| [Configuration](docs/configuration.md) | the command line, the plugin settings and the plugins |
+| [Home Assistant](docs/home_assistant.md) | the integration, the assistant and troubleshooting |
+| [Wyoming protocol](docs/protocol.md) | the events of a transcription |
 
 ## Related projects
 
-- [wyoming-ovos-tts](https://github.com/OpenVoiceOS/wyoming-ovos-tts): the matching Wyoming bridge for OVOS TTS plugins.
-- [wyoming-ovos-wakeword](https://github.com/OpenVoiceOS/wyoming-ovos-wakeword): the matching Wyoming bridge for OVOS wake-word plugins.
-- [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker): Docker images that bundle these bridges.
-- [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager): loads and manages the OVOS STT plugins this bridge exposes.
+- [ovos-wyoming-docker](https://github.com/OpenVoiceOS/ovos-wyoming-docker): compose services that run these servers in containers.
+- [ovos-plugin-manager](https://github.com/OpenVoiceOS/ovos-plugin-manager): loads the OVOS plugins.
 
 ## Credits
 
