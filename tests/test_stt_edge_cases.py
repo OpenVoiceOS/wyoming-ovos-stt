@@ -5,10 +5,7 @@ from asyncio import StreamReader, StreamWriter
 from unittest.mock import MagicMock
 
 import pytest
-from wyoming.asr import Transcribe
 from wyoming.audio import AudioChunk, AudioStop
-from wyoming.error import Error
-from wyoming.event import Event
 from wyoming.info import AsrProgram, Attribution, Info
 
 from wyoming_ovos_stt.handler import STTAPIEventHandler

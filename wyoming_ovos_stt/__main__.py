@@ -17,6 +17,9 @@ from wyoming_ovos_stt.version import __version__
 
 _LOGGER = logging.getLogger(__name__)
 
+_ATTRIBUTION = Attribution(
+    name="OpenVoiceOS", url="https://github.com/OpenVoiceOS/ovos-plugin-manager"
+)
 
 def _reserve_stdout() -> TextIO:
     """Return stdout, and point file descriptor 1 at stderr.
@@ -70,10 +73,7 @@ async def main() -> None:
             AsrProgram(
                 name=args.plugin_name,
                 description="STT via OpenVoiceOS plugins",
-                attribution=Attribution(
-                    name="OpenVoiceOS",
-                    url="https://github.com/OpenVoiceOS/ovos-plugin-manager",
-                ),
+                attribution=_ATTRIBUTION,
                 installed=True,
                 version=__version__,
                 supports_transcript_streaming=False,
@@ -81,10 +81,7 @@ async def main() -> None:
                     AsrModel(
                         name=args.plugin_name,
                         description=f"OVOS STT Plugin: {args.plugin_name}",
-                        attribution=Attribution(
-                            name="OpenVoiceOS",
-                            url="https://github.com/OpenVoiceOS/ovos-plugin-manager",
-                        ),
+                        attribution=_ATTRIBUTION,
                         installed=True,
                         languages=languages,
                         version=__version__,
@@ -113,9 +110,6 @@ async def main() -> None:
         await server.run(make_handler)
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
-
-
-# -----------------------------------------------------------------------------
 
 
 def run() -> None:

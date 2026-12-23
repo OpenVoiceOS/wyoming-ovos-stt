@@ -55,12 +55,7 @@ def _transcribe_stream(stt: StreamingSTT, pcm: bytes, language: str | None) -> s
 
 
 class STTAPIEventHandler(AsyncEventHandler):
-    """Wyoming event handler for STT.
-
-    Accumulates audio chunks, runs transcription on AudioStop, and sends
-    back a single ``Transcript`` event (matching the wyoming-faster-whisper
-    reference; OVOS STT plugins are non-streaming, so no partial
-    ``TranscriptChunk`` envelope is emitted).
+    """Collects the audio of one request and answers ``AudioStop`` with one ``Transcript``.
 
     The blocking plugin call runs in a thread. All connections share the
     plugin and its lock: OVOS STT plugins keep state in the instance, and Vosk
@@ -79,7 +74,7 @@ class STTAPIEventHandler(AsyncEventHandler):
         self.stt = stt
         self.stt_lock = stt_lock
         self.wyoming_info_event = wyoming_info.event()
-        self.audio = bytes()
+        self.audio = bytearray()
         self.audio_converter = AudioChunkConverter(
             rate=16000,
             width=2,
@@ -87,55 +82,31 @@ class STTAPIEventHandler(AsyncEventHandler):
         )
         self._language: str | None = None
 
-    # ------------------------------------------------------------------
-    # Audio chunk handling
-    # ------------------------------------------------------------------
-
-    def handle_audio_chunk(self, event: Event) -> None:
-        chunk = AudioChunk.from_event(event)
-        chunk = self.audio_converter.convert(chunk)
-        self.audio += chunk.audio
-
-    # ------------------------------------------------------------------
-    # Core transcription (runs in executor to avoid blocking the loop)
-    # ------------------------------------------------------------------
-
-    async def handle_stt(self, audio: bytes) -> str:
-        if not audio:
-            return ""
-        audio_data = AudioData(
-            audio,
+    async def _recognize(self) -> str:
+        audio = AudioData(
+            bytes(self.audio),
             sample_rate=self.audio_converter.rate,
             sample_width=self.audio_converter.width,
         )
         async with self.stt_lock:
-            return await asyncio.to_thread(_transcribe, self.stt, audio_data, self._language)
-
-    async def handle_audio_end(self, text: str) -> None:
-        await self.write_event(
-            Transcript(text=text, language=self._language).event()
-        )
-        _LOGGER.debug("Completed request: %r", text[:80])
-        self.audio = bytes()
-        self._language = None
-
-    # ------------------------------------------------------------------
-    # Wyoming event dispatch
-    # ------------------------------------------------------------------
+            return await asyncio.to_thread(_transcribe, self.stt, audio, self._language)
 
     async def handle_event(self, event: Event) -> bool:
         try:
             if AudioChunk.is_type(event.type):
                 if not self.audio:
                     _LOGGER.debug("Receiving audio")
-                self.handle_audio_chunk(event)
+                chunk = self.audio_converter.convert(AudioChunk.from_event(event))
+                self.audio += chunk.audio
                 return True
 
             if AudioStop.is_type(event.type):
-                text = await self.handle_stt(self.audio)
+                text = await self._recognize() if self.audio else ""
                 _LOGGER.info(text)
-                await self.handle_audio_end(text)
-                return False  # single-use handler per faster-whisper pattern
+                await self.write_event(Transcript(text=text, language=self._language).event())
+                self.audio.clear()
+                self._language = None
+                return False  # one request for each connection, as in wyoming-faster-whisper
 
             if Transcribe.is_type(event.type):
                 transcribe = Transcribe.from_event(event)
